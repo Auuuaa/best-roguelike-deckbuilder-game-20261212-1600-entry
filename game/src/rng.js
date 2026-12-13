@@ -42,6 +42,9 @@ G.makeRng = function (seedText) {
       for (const p of pairs) { roll -= p[1]; if (roll <= 0) return p[0]; }
       return pairs[pairs.length - 1][0];
     },
+    /* Save/resume: the whole stream is one 32-bit state word. */
+    getState() { return a >>> 0; },
+    setState(state) { a = (Number(state) >>> 0) || 2654435769; },
   };
   return rng;
 };

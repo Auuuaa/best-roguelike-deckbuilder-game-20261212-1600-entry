@@ -62,6 +62,15 @@ G.ENEMIES = {
       { kind: 'attack', dmg: 8, hits: 2, label: 'Glass Fangs' },
       { kind: 'debuff', weak: 2, label: 'Veil of Grief' },
     ] },
+  /* the Admiral fights the Tide itself: he drains your gauge before
+     the Flood, so Tidebound decks must strike early or rebuild */
+  drownedAdmiral: { name: 'The Drowned Admiral', hp: [82, 90], art: 'captain', hue: 205, scale: 1.24, elite: true,
+    moves: [
+      { kind: 'attack', dmg: 14, label: 'Broadside' },
+      { kind: 'tideDrain', dmg: 8, tide: 2, label: 'Command the Ebb' },
+      { kind: 'buff', str: 2, label: 'Full Sail' },
+      { kind: 'attack', dmg: 6, hits: 3, label: 'Boarding Party' },
+    ] },
   /* boss — two phases; below half health she calls her brood and enrages */
   motherGloom: { name: 'Mother of Gloom', hp: [148, 148], art: 'leviathan', hue: 255, scale: 1.55, boss: true,
     moves: [
@@ -80,13 +89,14 @@ G.ENCOUNTERS = {
         ['choirDrowned'], ['lanternThief', 'gloomJelly'], ['tideWraith']],
   late: [['barnacleBrute', 'mothEater'], ['choirDrowned', 'kelpStalker'],
          ['tideWraith', 'tideWraith'], ['kelpStalker', 'lanternThief', 'gloomJelly']],
-  elite: [['captainRust'], ['mirrorWidow']],
+  elite: [['captainRust'], ['mirrorWidow'], ['drownedAdmiral']],
   boss: [['motherGloom']],
 };
 
-G.spawnEnemy = function (rng, id, depth) {
+G.spawnEnemy = function (rng, id, depth, ascension) {
   const def = G.ENEMIES[id];
-  const hp = rng.int(def.hp[0], def.hp[1]) + Math.floor(depth * 0.7);
+  const ascMult = 1 + 0.15 * (ascension || 0);
+  const hp = Math.round((rng.int(def.hp[0], def.hp[1]) + Math.floor(depth * 0.7)) * ascMult);
   return {
     uid: Math.random().toString(36).slice(2, 9),
     id, name: def.name, art: def.art, hue: def.hue, scale: def.scale,
@@ -138,6 +148,8 @@ G.intentBadge = function (enemy) {
     case 'debuff': return { icon: 'down', text: m.vuln ? 'Vuln ' + m.vuln : 'Weak ' + m.weak,
       title: m.label + ': applies a debuff to you' };
     case 'summon': return { icon: 'summon', text: 'Brood', title: m.label + ': summons Gloom Jellies' };
+    case 'tideDrain': return { icon: 'wave', text: hit + ' · Tide-' + m.tide,
+      title: m.label + ': attacks for ' + hit + ' and drains ' + m.tide + ' Tide from your gauge' };
     default: return { icon: '?', text: '', title: m.label || '' };
   }
 };

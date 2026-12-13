@@ -13,15 +13,17 @@ G.setupShot = function (name, seed) {
 
   if (name === 'cover') {
     run.hp = 58; run.gold = 147; run.floor = 7;
-    run.relics = ['emberCharm', 'brassCompass', 'tidePearl'];
+    run.relics = ['emberCharm', 'brassCompass', 'moonDial'];
     run.potions = ['emberFlask', 'starDraught', null];
-    giveDeck(['searingBrand', 'twinSparks', 'tidalGuard', 'slowPyre', 'chartShoals', 'keptEmber']);
+    giveDeck(['searingBrand', 'twinSparks', 'tidalGuard', 'slowPyre', 'chartShoals', 'keptEmber',
+      'undertow', 'moonpull', 'cinderChain']);
     const node = { id: 'shot', row: 6, col: 0, x: 0.5, type: 'battle', next: [] };
     G.startCombat(run, node, ['tideWraith', 'barnacleBrute']);
     const c = G.state.combat;
     c.turn = 3; c.energy = 2; c.block = 9; c.str = 1;
-    c.hand = [{ id: 'searingBrand', up: false }, { id: 'twinSparks', up: true },
-      { id: 'mirrorAegis', up: false }, { id: 'chartShoals', up: false },
+    c.tide = 4; c.cardsThisTurn = 2;
+    c.hand = [{ id: 'undertow', up: false }, { id: 'twinSparks', up: true },
+      { id: 'moonpull', up: false }, { id: 'cinderChain', up: false },
       { id: 'keptEmber', up: false }];
     c.drawPile = c.drawPile.slice(0, 9);
     c.discardPile = [{ id: 'strike', up: false }, { id: 'brace', up: false },
@@ -32,11 +34,11 @@ G.setupShot = function (name, seed) {
     brute.hp = 34; brute.maxHp = 46; brute.block = 0;
     brute.intent = { kind: 'attack', dmg: 10, label: 'Claw Slam' };
     c.selectedTarget = wraith.uid;
-    c.log = ['Tide Wraith burns for 6. Fan the Flames would double it…',
-      'You gained 9 Block from Tidal Guard.'];
+    c.log = ['FLOOD — the water is high. Your Attacks deal +2 per hit.',
+      'One more card kindles the lantern for +1 Energy.'];
     G.state.screen = 'combat';
   } else if (name === 'map') {
-    run.hp = 63; run.gold = 182; run.floor = 7; run.kills = 9;
+    run.hp = 63; run.gold = 182; run.floor = 7; run.kills = 9; run.ascension = 1;
     run.relics = ['brassCompass', 'gildedWick', 'ironLantern'];
     giveDeck(['searingBrand', 'twinSparks', 'tidalGuard', 'slowPyre', 'chartShoals', 'stoke']);
     /* walk a real path down six floors so the taken route lights up */
@@ -57,8 +59,8 @@ G.setupShot = function (name, seed) {
     G.state.reward = {
       node: { id: 'shot', row: 8, col: 0, x: 0.5, type: 'elite', next: [] },
       gold: 64, relic: 'phoenixFeather', potion: 'starDraught',
-      cards: [{ id: 'emberstorm', up: false }, { id: 'barricadeDawn', up: false },
-        { id: 'starfallVolley', up: false }, { id: 'choirOfEmbers', up: false }],
+      cards: [{ id: 'drownedStar', up: false }, { id: 'highWater', up: false },
+        { id: 'crestingWave', up: false }, { id: 'emberstorm', up: false }],
     };
     G.state.screen = 'reward';
   } else if (name === 'boss') {
@@ -71,8 +73,9 @@ G.setupShot = function (name, seed) {
     G.startCombat(run, node, ['motherGloom', 'gloomJelly']);
     const c = G.state.combat;
     c.turn = 6; c.energy = 3; c.block = 14; c.str = 3;
-    c.hand = [{ id: 'doomBell', up: false }, { id: 'fanFlames', up: false },
-      { id: 'perfectMirror', up: false }, { id: 'twinSparks', up: true },
+    c.tide = 5; c.cardsThisTurn = 1;
+    c.hand = [{ id: 'drownedStar', up: false }, { id: 'fanFlames', up: false },
+      { id: 'ebbAndFlow', up: false }, { id: 'twinSparks', up: true },
       { id: 'phoenixDraft', up: false }];
     c.drawPile = c.drawPile.slice(0, 11);
     c.discardPile = [{ id: 'strike', up: false }, { id: 'brace', up: false }, { id: 'kindling', up: false }];

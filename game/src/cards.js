@@ -1,10 +1,13 @@
 'use strict';
 /* Lanternfall — the card pool.
-   Four archetypes braid through the pool:
-     EMBER   stack Burn, then Fan the Flames to double it.
-     BULWARK pile up Block behind a Barricade and Mirror Aegis.
-     CURRENT draw and discard your way to the perfect hand.
-     FLARE   gain Strength, then cash it in with multi-hit volleys.
+   Five archetypes braid through the pool:
+     EMBER     stack Burn, then Fan the Flames to double it.
+     BULWARK   pile up Block behind a Barricade and Mirror Aegis.
+     CURRENT   draw and discard your way to the perfect hand.
+     FLARE     gain Strength, then cash it in with multi-hit volleys.
+     TIDEBOUND ride the Tide gauge (0-5, rises each turn, crashes to 0):
+               Flood (4-5) empowers Attacks, Ebb (0-1) empowers Block,
+               and Tidebound cards scale with — or spend — the Tide.
    fx is a flat effect bag interpreted by combat.js; up overrides fx
    (and sometimes cost) for the upgraded (+) version of the card. */
 window.G = window.G || {};
@@ -30,9 +33,15 @@ G.CARDS = {
   sweepingBeam: { name: 'Sweeping Beam', cost: 1, type: 'attack', rarity: 'common', target: 'all', art: 'lens', hue: 52,
     fx: { dmg: 5, aoe: 1 }, up: { dmg: 7 }, text: 'Deal {dmg} damage to ALL enemies.' },
   riptideCut: { name: 'Riptide Cut', cost: 1, type: 'attack', rarity: 'common', target: 'enemy', art: 'wave', hue: 190,
-    fx: { dmg: 7, draw: 1 }, up: { dmg: 9 }, text: 'Deal {dmg} damage. Draw {draw} card.' },
+    fx: { dmg: 7, draw: 1, tideUp: 1 }, up: { dmg: 9 }, text: 'Deal {dmg} damage. Draw {draw} card. Raise Tide by {tideUp}.' },
   tidalGuard: { name: 'Tidal Guard', cost: 1, type: 'skill', rarity: 'common', target: 'self', art: 'wave', hue: 198,
-    fx: { block: 8 }, up: { block: 11 }, text: 'Gain {block} Block.' },
+    fx: { block: 8, tideUp: 1 }, up: { block: 11 }, text: 'Gain {block} Block. Raise Tide by {tideUp}.' },
+  moonpull: { name: 'Moonpull', cost: 1, type: 'skill', rarity: 'common', target: 'self', art: 'moon', hue: 222,
+    fx: { block: 3, tideBlock: 2 }, up: { block: 5 }, text: 'Gain {block} Block, plus {tideBlock} per Tide.' },
+  cinderChain: { name: 'Cinder Chain', cost: 1, type: 'attack', rarity: 'common', target: 'enemy', art: 'chain', hue: 20,
+    fx: { dmg: 5, chainDmg: 3 }, up: { dmg: 7 }, text: 'Deal {dmg} damage, plus {chainDmg} for each card already played this turn.' },
+  surge: { name: 'Surge', cost: 0, type: 'skill', rarity: 'common', target: 'self', art: 'wave', hue: 178,
+    fx: { draw: 1, tideUp: 2, exhaust: 1 }, up: { draw: 2 }, text: 'Draw {draw} card. Raise Tide by {tideUp}. Exhaust.' },
   secondWind: { name: 'Second Wind', cost: 1, type: 'skill', rarity: 'common', target: 'self', art: 'wind', hue: 160,
     fx: { block: 5, draw: 1 }, up: { block: 7 }, text: 'Gain {block} Block. Draw {draw} card.' },
   oilWick: { name: 'Oil the Wick', cost: 0, type: 'skill', rarity: 'common', target: 'self', art: 'flask', hue: 34,
@@ -73,6 +82,12 @@ G.CARDS = {
     fx: { power: { thorns: 3 } }, up: { power: { thorns: 5 } }, text: 'Whenever you are attacked, deal {thorns} damage back.' },
   furnaceHeart: { name: 'Furnace Heart', cost: 1, type: 'power', rarity: 'uncommon', target: 'self', art: 'heart', hue: 0,
     fx: { power: { str: 2 } }, up: { power: { str: 3 } }, text: 'Gain {str} Strength.' },
+  undertow: { name: 'Undertow', cost: 2, type: 'attack', rarity: 'uncommon', target: 'enemy', art: 'wave', hue: 200,
+    fx: { dmg: 6, tideDmg: 3 }, up: { dmg: 9 }, text: 'Deal {dmg} damage, plus {tideDmg} per Tide.' },
+  crestingWave: { name: 'Cresting Wave', cost: 2, type: 'attack', rarity: 'uncommon', target: 'all', art: 'wave', hue: 186,
+    fx: { dmg: 4, tideDmg: 2, aoe: 1 }, up: { dmg: 6 }, text: 'Deal {dmg} damage to ALL enemies, plus {tideDmg} per Tide.' },
+  ebbAndFlow: { name: 'Ebb and Flow', cost: 1, type: 'skill', rarity: 'uncommon', target: 'self', art: 'moon', hue: 232,
+    fx: { ebbDraw: 1 }, up: { cost: 0 }, text: 'Spend all Tide. Draw that many cards. If you spent 3+, gain 1 Energy.' },
 
   /* ---- rare ---- */
   barricadeDawn: { name: 'Barricade of Dawn', cost: 2, type: 'power', rarity: 'rare', target: 'self', art: 'shield', hue: 44,
@@ -91,6 +106,11 @@ G.CARDS = {
     fx: { block: 20, retain: 1 }, up: { block: 26 }, text: 'Retain. Gain {block} Block.' },
   choirOfEmbers: { name: 'Choir of Embers', cost: 2, type: 'power', rarity: 'rare', target: 'self', art: 'pyre', hue: 6,
     fx: { power: { burnAllTurn: 2 } }, up: { power: { burnAllTurn: 3 } }, text: 'At the start of your turn, apply {burnAllTurn} Burn to ALL enemies.' },
+  highWater: { name: 'High Water', cost: 1, type: 'power', rarity: 'rare', target: 'self', art: 'moon', hue: 210,
+    fx: { power: { tideBlock: 2 } }, up: { power: { tideBlock: 3 } }, text: 'At the start of your turn, gain {tideBlock} Block per Tide.' },
+  drownedStar: { name: 'Drowned Star', cost: 2, type: 'attack', rarity: 'rare', target: 'enemy', art: 'star', hue: 246,
+    fx: { dmg: 8, tideDmg: 4, tideHeal: 2, exhaust: 1 }, up: { dmg: 11 },
+    text: 'Deal {dmg} damage, +{tideDmg} per Tide. Heal {tideHeal} per Tide. Exhaust.' },
 };
 
 G.STARTER_DECK = ['strike', 'strike', 'strike', 'strike', 'brace', 'brace', 'brace', 'brace', 'kindling', 'focus'];

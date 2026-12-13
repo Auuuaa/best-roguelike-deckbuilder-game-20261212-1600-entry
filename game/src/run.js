@@ -16,11 +16,23 @@ G.NODE_TYPES = {
   boss:     { label: 'THE BOSS', icon: 'leviathan', hue: 255 },
 };
 
-G.newRun = function (seedText) {
+/* Ascension: opt-in difficulty tiers for Keepers who want a harder sea.
+   Higher tiers fatten every creature and pay out in score. */
+G.ASCENSIONS = [
+  { name: 'Calm Seas', text: 'The descent as the First Keeper charted it.', scoreMult: 1 },
+  { name: 'Rising Water', text: 'Creatures have +15% HP. Score ×1.25.', scoreMult: 1.25 },
+  { name: 'Cold Lantern', text: 'Creatures have +30% HP and you start at 74 max HP. Score ×1.5.', scoreMult: 1.5 },
+  { name: 'The Deep Itself', text: 'Creatures have +45% HP; elites and the Mother start with +1 Strength. Score ×2.', scoreMult: 2 },
+];
+
+G.newRun = function (seedText, ascension) {
+  const asc = G.clamp(ascension || 0, 0, G.ASCENSIONS.length - 1);
+  const maxHp = asc >= 2 ? 74 : 84;
   const run = {
     seed: seedText,
+    ascension: asc,
     rng: G.makeRng(seedText),
-    hp: 84, maxHp: 84, gold: 99,
+    hp: maxHp, maxHp, gold: 99,
     deck: G.STARTER_DECK.map((id) => ({ id, up: false })),
     relics: [], potions: ['emberFlask', null, null],
     map: null, currentNode: null, visited: [],
@@ -115,8 +127,10 @@ G.battleGold = function (run, node) {
 };
 
 G.runScore = function (run) {
-  return run.floor * 120 + run.kills * 45 + run.deck.length * 12 +
+  const base = run.floor * 120 + run.kills * 45 + run.deck.length * 12 +
     run.relics.length * 90 + run.gold + (run.won ? 1500 : 0) + Math.max(0, run.hp) * 4;
+  const mult = G.ASCENSIONS[run.ascension || 0].scoreMult;
+  return Math.round(base * mult);
 };
 
 G.gainGold = function (run, amount) {

@@ -2,17 +2,31 @@
 /* Lanternfall — turn-based combat engine.
    Player turn: 3 Energy, draw 5, play cards, End Turn.
    Enemy turn: Burn ticks, then each creature performs the intent it
-   telegraphed, then rolls a fresh intent for the player to plan around. */
+   telegraphed, then rolls a fresh intent for the player to plan around.
+   Two rhythms run under every fight:
+     TIDE    a 0-5 gauge that rises at the start of your turn and
+             crashes back to 0 past 5. Flood (4-5): Attacks +2 per hit.
+             Ebb (0-1): Block from cards +3. Tidebound cards scale
+             with the gauge; Ebb cards spend it.
+     KINDLED every 3rd card you play in a turn kindles the lantern:
+             +1 Energy on the spot (and a draw, with the Flint Heart). */
 window.G = window.G || {};
+
+G.TIDE_MAX = 5;
+G.tidePhase = function (tide) {
+  return tide >= 4 ? 'flood' : tide <= 1 ? 'ebb' : 'rising';
+};
 
 G.startCombat = function (run, node, enemyIds) {
   const c = {
     node, turn: 0, busy: false, over: false,
-    enemies: enemyIds.map((id) => G.spawnEnemy(run.rng, id, node.row)),
+    enemies: enemyIds.map((id) => G.spawnEnemy(run.rng, id, node.row, run.ascension || 0)),
     drawPile: run.rng.shuffle(run.deck.map((card) => ({ id: card.id, up: card.up }))),
     hand: [], discardPile: [], exhaustPile: [],
     energy: 3, block: 0, str: 0, weak: 0, vuln: 0,
-    powers: { retainBlock: 0, energyTurn: 0, regen: 0, thorns: 0, burnAllTurn: 0 },
+    tide: G.hasRelic(run, 'moonDial') ? 3 : 1,
+    cardsThisTurn: 0, kindledThisCombat: 0,
+    powers: { retainBlock: 0, energyTurn: 0, regen: 0, thorns: 0, burnAllTurn: 0, tideBlock: 0 },
     selectedTarget: null, selectedCard: -1, log: [],
   };
   G.state.combat = c;
@@ -20,6 +34,9 @@ G.startCombat = function (run, node, enemyIds) {
   if (G.hasRelic(run, 'ironLantern')) c.block += 7;
   if (G.hasRelic(run, 'drownedBell')) c.enemies.forEach((e) => { e.weak += 1; });
   if (G.hasRelic(run, 'stormBottle') && c.enemies.length) run.rng.pick(c.enemies).burn += 3;
+  if ((run.ascension || 0) >= 3) {
+    c.enemies.forEach((e) => { if (e.elite || e.boss) e.str += 1; });
+  }
   c.selectedTarget = c.enemies[0] ? c.enemies[0].uid : null;
   G.combatLog(c, node.type === 'boss' ? 'The Mother of Gloom rises from the black water.'
     : node.type === 'elite' ? 'An elite of the Gloom bars the stair.'
@@ -39,10 +56,29 @@ G.enemyByUid = function (c, uid) { return c.enemies.find((e) => e.uid === uid) |
 G.startPlayerTurn = function (first) {
   const run = G.state.run, c = G.state.combat;
   c.turn += 1;
+  c.cardsThisTurn = 0;
   if (!first && !c.powers.retainBlock) c.block = 0;
+  /* the sea keeps its own schedule: Tide rises, then crashes */
+  if (!first) {
+    c.tide += 1;
+    if (c.tide > G.TIDE_MAX) {
+      c.tide = 0;
+      G.combatLog(c, 'The Tide crashes back to Ebb. Block cards are stronger now.');
+      if (G.hasRelic(run, 'ebbCharm')) {
+        c.block += 8;
+        G.combatLog(c, 'The Ebb Charm catches the backwash: +8 Block.');
+      }
+      if (G.spawnFloater) G.spawnFloater('[data-keeper]', 'EBB', 'tide-floater');
+    } else if (c.tide === 4) {
+      G.combatLog(c, 'FLOOD — the water is high. Your Attacks deal +2 per hit.');
+      if (G.spawnFloater) G.spawnFloater('[data-keeper]', 'FLOOD', 'tide-floater');
+    }
+  }
+  if (c.tide >= 4) G.unlockAchievement('floodRider');
   c.energy = 3 + c.powers.energyTurn +
     (first && G.hasRelic(run, 'saltCrown') ? 1 : 0);
   if (c.powers.regen) G.healRun(run, c.powers.regen);
+  if (c.powers.tideBlock && c.tide > 0) c.block += c.powers.tideBlock * c.tide;
   if (c.powers.burnAllTurn) {
     for (const e of G.aliveEnemies(c)) e.burn += c.powers.burnAllTurn;
   }
@@ -94,6 +130,11 @@ G.damageEnemy = function (c, enemy, raw, opts) {
     enemy.hp = 0;
     G.state.run.kills += 1;
     G.combatLog(c, enemy.name + ' dissolves into the dark.');
+    if (enemy.elite) {
+      G.ledger.elites += 1;
+      G.ledgerSave();
+      G.unlockAchievement('eliteSlayer');
+    }
   }
   return dealt;
 };
@@ -155,15 +196,20 @@ G.playCard = function (index, targetUid) {
 
   const targets = def.target === 'all' ? alive.slice()
     : def.target === 'enemy' ? [target] : [];
+  const tideAtPlay = c.tide;
+  const phase = G.tidePhase(tideAtPlay);
+  if (phase === 'flood') G.unlockAchievement('floodRider');
   if (fx.doubleBurn && target) {
     target.burn = target.burn * 2;
     G.combatLog(c, def.name + ' fans ' + target.name + '\u2019s Burn to ' + target.burn + '.');
   }
   if (fx.dmg) {
     const hits = fx.hits || 1;
+    const base = fx.dmg + (fx.tideDmg || 0) * tideAtPlay +
+      (fx.chainDmg || 0) * c.cardsThisTurn;
     for (const t of targets) {
       for (let h = 0; h < hits; h++) {
-        let raw = fx.dmg + c.str;
+        let raw = base + c.str + (phase === 'flood' ? 2 : 0);
         if (c.weak > 0) raw = Math.floor(raw * 0.75);
         G.damageEnemy(c, t, Math.max(0, raw));
         G.audio.play('hit');
@@ -175,10 +221,22 @@ G.playCard = function (index, targetUid) {
     if (fx.vuln) t.vuln += fx.vuln;
     if (fx.weak) t.weak += fx.weak;
   }
-  if (fx.block) { c.block += fx.block; G.audio.play('block'); }
+  if (fx.block || fx.tideBlock) {
+    const gained = (fx.block || 0) + (fx.tideBlock || 0) * tideAtPlay +
+      (phase === 'ebb' ? 3 : 0);
+    c.block += gained;
+    G.audio.play('block');
+    if (fx.tideBlock) G.combatLog(c, def.name + ' rides Tide ' + tideAtPlay + ': +' + gained + ' Block.');
+  }
   if (fx.str) c.str += fx.str;
   if (fx.heal) G.healRun(run, fx.heal);
+  if (fx.tideHeal) G.healRun(run, fx.tideHeal * tideAtPlay);
   if (fx.energy) c.energy += fx.energy;
+  if (fx.tideUp) {
+    c.tide = Math.min(G.TIDE_MAX, c.tide + fx.tideUp);
+    if (c.tide >= 4) G.unlockAchievement('floodRider');
+    G.combatLog(c, 'The Tide rises to ' + c.tide + (c.tide >= 4 ? ' — FLOOD.' : '.'));
+  }
   if (fx.power) {
     for (const k of Object.keys(fx.power)) {
       if (k === 'str') c.str += fx.power.str;
@@ -187,9 +245,31 @@ G.playCard = function (index, targetUid) {
     G.combatLog(c, def.name + ' takes hold for the rest of the fight.');
   }
   if (fx.draw) G.drawCards(c, fx.draw);
+  if (fx.ebbDraw) {
+    const spent = c.tide;
+    c.tide = 0;
+    if (spent > 0) G.drawCards(c, spent);
+    if (spent >= 3) c.energy += 1;
+    G.combatLog(c, def.name + ' spends Tide ' + spent + ': drew ' + spent +
+      (spent >= 3 ? ' and gained 1 Energy.' : '.'));
+  }
 
   if (def.type === 'power' || fx.exhaust) c.exhaustPile.push(inst);
   else c.discardPile.push(inst);
+
+  /* Kindled: every 3rd card in a turn feeds the lantern back. */
+  c.cardsThisTurn += 1;
+  if (c.cardsThisTurn % 3 === 0) {
+    c.kindledThisCombat += 1;
+    c.energy += 1;
+    G.ledger.kindled += 1;
+    G.ledgerSave();
+    G.unlockAchievement('kindled');
+    G.combatLog(c, 'KINDLED — three cards feed the flame: +1 Energy.');
+    if (G.spawnFloater) G.spawnFloater('[data-keeper]', 'KINDLED +1', 'kindled-floater');
+    G.audio.play('relic');
+    if (G.hasRelic(run, 'flintHeart')) G.drawCards(c, 1);
+  }
 
   G.afterAction();
   return 'played';
@@ -311,17 +391,27 @@ G.enemyAct = function (enemy) {
       if (m.weak) c.weak += m.weak;
       G.combatLog(c, enemy.name + ' curses you with ' + m.label + '.');
       break;
+    case 'tideDrain': {
+      strike(m.dmg);
+      const drained = Math.min(c.tide, m.tide || 2);
+      c.tide -= drained;
+      G.combatLog(c, enemy.name + ' commands the Ebb — your Tide falls to ' + c.tide + '.');
+      if (G.spawnFloater && drained > 0) {
+        G.spawnFloater('[data-keeper]', 'Tide -' + drained, 'tide-floater');
+      }
+      break;
+    }
     case 'summon': {
       enemy.broodCalled = (enemy.broodCalled || 0) + 1;
       let added = 0;
       while (G.aliveEnemies(c).length < 3 && added < 2) {
-        const jelly = G.spawnEnemy(run.rng, 'gloomJelly', c.node.row);
+        const jelly = G.spawnEnemy(run.rng, 'gloomJelly', c.node.row, run.ascension || 0);
         G.chooseIntent(run.rng, jelly, c.turn);
         c.enemies.push(jelly);
         added += 1;
       }
-      G.combatLog(c, added ? 'The Mother calls ' + added + ' Gloom Jell' + (added > 1 ? 'ies' : 'y') + ' from the deep.'
-        : 'The Mother shrieks, but her brood is already here.');
+      G.combatLog(c, added ? enemy.name + ' calls ' + added + ' Gloom Jell' + (added > 1 ? 'ies' : 'y') + ' from the deep.'
+        : enemy.name + ' shrieks, but her brood is already here.');
       break;
     }
     default: break;
@@ -339,6 +429,7 @@ G.winCombat = function () {
   if (c.node.type === 'boss') {
     run.won = true;
     run.over = true;
+    G.ledgerRunEnded(run, true);
     G.audio.play('victory');
     G.state.screen = 'victory';
     G.render();
@@ -354,6 +445,7 @@ G.loseCombat = function () {
   if (c) c.over = true;
   run.over = true;
   run.won = false;
+  G.ledgerRunEnded(run, false);
   G.audio.play('defeat');
   G.state.screen = 'defeat';
   G.render();

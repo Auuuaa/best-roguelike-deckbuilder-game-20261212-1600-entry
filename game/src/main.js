@@ -7,17 +7,32 @@ window.G = window.G || {};
 G.state = {
   screen: 'title', run: null, combat: null, reward: null, shop: null,
   event: null, treasure: null, overlay: null, overlayContext: null,
-  pendingSeed: '',
+  pendingSeed: '', pendingAscension: 0,
 };
 G.shotMode = false;
 
-G.beginRun = function (seedText) {
+G.beginRun = function (seedText, ascension) {
   const seed = (seedText || '').trim() ||
     String(Math.floor(Math.random() * 900000) + 100000);
-  G.state.run = G.newRun(seed);
+  const asc = ascension === undefined ? (G.state.pendingAscension || 0) : ascension;
+  G.state.run = G.newRun(seed, asc);
   G.state.combat = null;
   G.state.overlay = null;
   G.state.screen = 'map';
+  G.ledgerRunStarted(G.state.run);
+  G.saveRun(G.state.run);
+  G.audio.play('relic');
+  G.render();
+};
+
+G.continueRun = function () {
+  const run = G.loadSave();
+  if (!run) { G.render(); return; }
+  G.state.run = run;
+  G.state.combat = null;
+  G.state.overlay = null;
+  G.state.screen = 'map';
+  G.ledgerSyncRun(run);
   G.audio.play('relic');
   G.render();
 };
@@ -25,6 +40,11 @@ G.beginRun = function (seedText) {
 G.toMap = function () {
   G.state.overlay = null;
   G.state.screen = 'map';
+  /* standing on the map choosing a room is the autosave point */
+  if (G.state.run && !G.state.run.over) {
+    G.ledgerSyncRun(G.state.run);
+    G.saveRun(G.state.run);
+  }
   G.render();
 };
 
@@ -33,7 +53,26 @@ const ACTIONS = {
     const input = document.getElementById('seed-input');
     G.beginRun(input ? input.value : '');
   },
-  'retry-seed': () => G.beginRun(G.state.run ? G.state.run.seed : ''),
+  'retry-seed': () => G.beginRun(
+    G.state.run ? G.state.run.seed : '',
+    G.state.run ? G.state.run.ascension : undefined),
+  'daily-run': () => G.beginRun(G.dailySeed()),
+  'continue-run': () => G.continueRun(),
+  'cycle-ascension': () => {
+    G.state.pendingAscension = ((G.state.pendingAscension || 0) + 1) % G.ASCENSIONS.length;
+    G.audio.play('turn');
+    G.render();
+  },
+  'ledger': () => { G.state.overlay = 'ledger'; G.render(); },
+  'copy-seed': (el) => {
+    const seed = G.state.run ? G.state.run.seed : '';
+    const done = () => { el.textContent = 'seed copied!'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(seed).then(done, () => { el.textContent = 'seed ' + seed; });
+    } else {
+      el.textContent = 'seed ' + seed;
+    }
+  },
   'help': () => { G.state.overlay = 'help'; G.render(); },
   'deck': () => { if (G.state.run) { G.state.overlay = 'deck'; G.render(); } },
   'mute': () => { G.audio.muted = !G.audio.muted; G.render(); },
@@ -85,6 +124,7 @@ const ACTIONS = {
     run.gold -= slot.price;
     slot.sold = true;
     run.deck.push({ id: slot.inst.id, up: slot.inst.up });
+    G.ledgerNoteCard(slot.inst.id);
     G.audio.play('coin');
     G.render();
   },
@@ -94,6 +134,7 @@ const ACTIONS = {
     run.gold -= slot.price;
     slot.sold = true;
     run.relics.push(slot.id);
+    G.ledgerNoteRelic(slot.id);
     G.audio.play('relic');
     G.render();
   },
@@ -148,6 +189,7 @@ const ACTIONS = {
     if (!choice || ev.result) return;
     ev.result = choice.apply(G.state.run);
     if (G.state.run.hp <= 0) G.state.run.hp = 1;
+    G.ledgerSyncRun(G.state.run);
     G.audio.play('relic');
     G.render();
   },
@@ -168,8 +210,21 @@ document.addEventListener('keydown', (ev) => {
   }
   if (key === 'escape') { G.state.overlay = null; G.render(); return; }
   if (key === 'h') { G.state.overlay = G.state.overlay === 'help' ? null : 'help'; G.render(); return; }
+  if (key === 'l') { G.state.overlay = G.state.overlay === 'ledger' ? null : 'ledger'; G.render(); return; }
   if (key === 'm') { G.audio.muted = !G.audio.muted; return; }
   if (G.state.screen !== 'combat' || G.state.overlay) return;
+  if (key === 'tab') {
+    ev.preventDefault();
+    const c = G.state.combat;
+    const alive = G.aliveEnemies(c);
+    if (alive.length > 1) {
+      const idx = alive.findIndex((e) => e.uid === c.selectedTarget);
+      c.selectedTarget = alive[(idx + 1) % alive.length].uid;
+      G.audio.play('turn');
+      G.render();
+    }
+    return;
+  }
   if (key === 'e' || key === ' ') { ev.preventDefault(); G.endTurn(); return; }
   const num = Number(key);
   if (num >= 1 && num <= 9) {

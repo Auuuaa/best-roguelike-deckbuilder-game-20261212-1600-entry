@@ -46,6 +46,8 @@ G.ICONS = {
   help: 'M9.5 9a2.8 2.8 0 1 1 4 2.3c-.9.4-1.5 1-1.5 2.2 M12 18h.01',
   sound: 'M4 10v4h3.5L13 19V5L7.5 10z M16 9.5a4 4 0 0 1 0 5 M18.5 7a7.5 7.5 0 0 1 0 10',
   leviathan: 'M4 15c4-7 12-9 17-5-2 1-3 2-3.5 4C14 11 8 12 5 18c-1-1-1.5-2-1-3z M16.5 11.5h.01 M7 18c2 2 6 2.5 9 1',
+  moon: 'M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z',
+  chain: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 1 0-5.6-5.6L12 6.8 M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 1 0 5.6 5.6L12 17.2',
 };
 G.icon = function (name, size) {
   const path = G.ICONS[name] || G.ICONS.star;
@@ -162,6 +164,8 @@ G.cardHtml = function (inst, opts) {
   const cost = G.cardCost(inst);
   const fx = G.cardFx(inst);
   const keywords = [];
+  if (fx.tideDmg || fx.tideBlock || fx.ebbDraw ||
+      (fx.power && fx.power.tideBlock)) keywords.push('Tidebound');
   if (fx.retain) keywords.push('Retain');
   if (fx.ethereal) keywords.push('Ethereal');
   if (fx.exhaust && def.type !== 'power') keywords.push('Exhaust');
@@ -208,7 +212,13 @@ G.hudHtml = function () {
     '<div class="hud-potions">' + potions + '</div>' +
     '<button type="button" class="hud-btn" data-action="deck" data-tip="View your deck (' + run.deck.length + ' cards)">' +
       G.icon('deck', 18) + run.deck.length + '</button>' +
-    '<span class="hud-seed" data-tip="Run seed — the same seed deals the same descent.">seed ' + G.esc(run.seed) + '</span>' +
+    ((run.ascension || 0) > 0
+      ? '<span class="hud-asc" data-tip="Ascension ' + run.ascension + ' — ' +
+        G.esc(G.ASCENSIONS[run.ascension].name + ': ' + G.ASCENSIONS[run.ascension].text) +
+        '">' + G.icon('up', 15) + 'A' + run.ascension + '</span>' : '') +
+    '<button type="button" class="hud-seed hud-seed-btn" data-action="copy-seed" ' +
+      'data-tip="Run seed — the same seed deals the same descent. Click to copy and share it.">seed ' +
+      G.esc(run.seed) + '</button>' +
     '<button type="button" class="hud-btn" data-action="help" data-tip="How to play (H)">' + G.icon('help', 18) + '</button>' +
     '<button type="button" class="hud-btn" data-action="mute" data-tip="Sound on/off (M)">' + G.icon('sound', 18) + '</button>' +
     '</header>';
@@ -247,10 +257,34 @@ G.combatHtml = function () {
   if (c.powers.regen) powers.push('Regen ' + c.powers.regen);
   if (c.powers.thorns) powers.push('Thorns ' + c.powers.thorns);
   if (c.powers.burnAllTurn) powers.push('Ember Choir ' + c.powers.burnAllTurn);
+  if (c.powers.tideBlock) powers.push('High Water ' + c.powers.tideBlock + '/Tide');
 
   const hint = c.selectedCard >= 0
     ? '<div class="target-hint">Choose a target for ' + G.esc(G.cardName(c.hand[c.selectedCard])) + ' — click a creature</div>'
     : c.busy ? '<div class="target-hint dim">The Gloom moves…</div>' : '';
+
+  /* Tide gauge: six pips (0-5), phase label, and what the phase does. */
+  const phase = G.tidePhase(c.tide);
+  const phaseText = phase === 'flood' ? 'FLOOD · Attacks +2'
+    : phase === 'ebb' ? 'EBB · Block cards +3' : 'Rising…';
+  let pips = '';
+  for (let i = 0; i <= G.TIDE_MAX; i++) {
+    pips += '<span class="tide-pip' + (i <= c.tide ? ' full' : '') +
+      (i >= 4 ? ' flood-zone' : i <= 1 ? ' ebb-zone' : '') + '"></span>';
+  }
+  const tideGauge = '<div class="tide-gauge tide-' + phase + '" data-tip="Tide rises by 1 at the start of your turn and crashes from 5 back to 0. Flood (4-5): your Attacks deal +2 per hit. Ebb (0-1): Block from cards is +3. Tidebound cards scale with the gauge.">' +
+    '<span class="tide-label">' + G.icon('wave', 18) + 'TIDE ' + c.tide + '</span>' +
+    '<span class="tide-pips">' + pips + '</span>' +
+    '<span class="tide-phase">' + phaseText + '</span></div>';
+
+  /* First-descent lesson: one rotating tip while the Keeper learns. */
+  const lesson = (G.ledger.runs <= 1 && run.floor <= 2 && !c.busy)
+    ? '<div class="lesson">' + (c.turn <= 1
+      ? 'Lesson: read the badge over each creature — that is exactly what it will do. Block the big numbers.'
+      : c.turn === 2
+        ? 'Lesson: the Tide rises every turn. At FLOOD (4-5) your Attacks hit harder; at EBB (0-1) your Block is stronger.'
+        : 'Lesson: play 3 cards in one turn to KINDLE the lantern for +1 Energy.') + '</div>'
+    : '';
 
   return G.hudHtml() +
     '<main class="stage combat-stage">' +
@@ -263,13 +297,19 @@ G.combatHtml = function () {
       '</section>' +
       '<section class="enemies enemies-' + alive.length + '">' + enemyHtml + '</section>' +
       '<aside class="combat-log">' + c.log.slice(0, 3).map((l) => '<p>' + G.esc(l) + '</p>').join('') + '</aside>' +
-      hint +
+      tideGauge + lesson + hint +
     '</main>' +
     '<footer class="handbar">' +
       '<div class="pile" data-tip="Draw pile — cards left to draw.">' + G.icon('deck', 26) +
         '<span>' + c.drawPile.length + '</span><label>Draw</label></div>' +
-      '<div class="energy-orb" data-tip="Energy: spent to play cards, refills each turn.">' +
-        '<strong>' + c.energy + '</strong><span>Energy</span></div>' +
+      '<div class="energy-wrap">' +
+        '<div class="energy-orb" data-tip="Energy: spent to play cards, refills each turn.">' +
+          '<strong>' + c.energy + '</strong><span>Energy</span></div>' +
+        '<div class="kindled" data-tip="Kindled: every 3rd card you play in a turn kindles the lantern for +1 Energy.">' +
+          [0, 1, 2].map((i) => '<span class="kindle-pip' +
+            (i < (c.cardsThisTurn % 3) ? ' full' : '') + '"></span>').join('') +
+          '<label>Kindle</label></div>' +
+      '</div>' +
       '<div class="hand hand-' + c.hand.length + '">' + handHtml + '</div>' +
       '<div class="pile" data-tip="Discard pile — reshuffled when the draw pile runs out.">' + G.icon('deck', 26) +
         '<span>' + c.discardPile.length + '</span><label>Discard</label></div>' +

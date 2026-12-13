@@ -103,6 +103,8 @@ button.potion:hover { transform: translateY(-2px); }
 .elite-tag { color: #ff9ecf; font-size: 13px; letter-spacing: 1.5px; }
 .enemy .hpbar { width: 205px; margin: 4px auto; height: 21px; }
 .enemy.boss .hpbar { width: 290px; height: 24px; }
+/* keep the boss's intent badge clear of the Tide gauge above it */
+.enemy.boss .creature-art { width: 208px; height: 194px; }
 .enemy.boss .enemy-name { font-size: 24px; color: #e6ccff; }
 .intent {
   display: inline-flex; align-items: center; gap: 7px; padding: 5px 15px;
@@ -112,6 +114,8 @@ button.potion:hover { transform: translateY(-2px); }
 }
 .intent-num { font-size: 23px; line-height: 1; }
 .intent-defend { border-color: #7cc4ff; color: #cfe8ff; }
+.intent-tideDrain { border-color: #4dd8c8; color: #c8fff4; }
+.intent-tideDrain .intent-num { font-size: 18px; }
 .intent-buff, .intent-summon { border-color: #ff9ecf; color: #ffd7ee; }
 .intent-debuff { border-color: #b79cff; color: #e2d7ff; }
 @keyframes intentpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
@@ -142,6 +146,48 @@ button.potion:hover { transform: translateY(-2px); }
   padding: 8px 20px; border-radius: 999px; box-shadow: 0 6px 20px #000a;
 }
 .target-hint.dim { background: #16283f; color: #cfe0f2; border: 1px solid #ffffff33; }
+.target-hint { top: 64px; }
+
+/* ---------- Tide gauge & Kindled pips ---------- */
+.tide-gauge {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4;
+  display: flex; align-items: center; gap: 12px; padding: 8px 18px;
+  border-radius: 999px; background: #0a1a2eee; border: 2px solid #2e6f8e;
+  box-shadow: 0 6px 20px #000a; white-space: nowrap;
+}
+.tide-label { font-weight: 900; letter-spacing: 1.6px; color: #a8e6ff; font-size: 16px;
+  display: inline-flex; align-items: center; gap: 6px; }
+.tide-pips { display: inline-flex; gap: 5px; }
+.tide-pip { width: 26px; height: 13px; border-radius: 7px; background: #ffffff1c;
+  border: 1.5px solid #ffffff30; }
+.tide-pip.full { background: linear-gradient(180deg, #7cc4ff, #1d6fb8); border-color: #a8e6ff; }
+.tide-pip.full.flood-zone { background: linear-gradient(180deg, #a8fff4, #12a594);
+  border-color: #c8fff4; box-shadow: 0 0 12px #2ee6c866; }
+.tide-pip.full.ebb-zone { background: linear-gradient(180deg, #ffe9b0, #c9962e); border-color: #ffe9b0; }
+.tide-phase { font-weight: 900; font-size: 15px; color: #cfe0f2; letter-spacing: 0.6px; }
+.tide-gauge.tide-flood { border-color: #2ee6c8; box-shadow: 0 0 26px #2ee6c855, 0 6px 20px #000a;
+  animation: intentpulse 1.6s ease-in-out infinite; }
+.tide-gauge.tide-flood .tide-phase { color: #a8fff4; }
+.tide-gauge.tide-ebb { border-color: #c9962e; }
+.tide-gauge.tide-ebb .tide-phase { color: #ffe9b0; }
+.lesson {
+  position: absolute; top: 112px; left: 50%; transform: translateX(-50%); z-index: 3;
+  max-width: 640px; text-align: center; padding: 7px 18px; border-radius: 999px;
+  background: #16283fd9; border: 1px solid #ffd76a66; color: #ffe9b0;
+  font-size: 14.5px; font-weight: 700; line-height: 1.35;
+}
+.kindled { display: flex; align-items: center; gap: 5px; padding: 5px 10px;
+  border-radius: 999px; background: #0a1424e6; border: 1.5px solid #c9962e77; }
+.kindle-pip { width: 15px; height: 15px; border-radius: 50%;
+  background: #ffffff18; border: 2px solid #ffffff38; }
+.kindle-pip.full { background: radial-gradient(circle at 38% 32%, #ffe9a8, #f2761d);
+  border-color: #ffd76a; box-shadow: 0 0 10px #f2761d99; }
+.kindled label { font-size: 11.5px; font-weight: 800; letter-spacing: 1.4px;
+  text-transform: uppercase; color: #ffb37a; margin-left: 3px; }
+.hud-asc { display: inline-flex; align-items: center; gap: 3px; font-weight: 900;
+  color: #ff9ecf; border: 1.5px solid #ff9ecf88; padding: 3px 9px; border-radius: 999px;
+  font-size: 13.5px; }
+.hud-seed-btn:hover { color: #ffe9b0; }
 
 /* ---------- hand bar & cards ---------- */
 .handbar {
@@ -156,8 +202,10 @@ button.potion:hover { transform: translateY(-2px); }
 .pile span { font-size: 23px; font-weight: 900; line-height: 1; }
 .pile label { font-size: 12.5px; letter-spacing: 1.2px; text-transform: uppercase; color: #8fa3bd; }
 .small-pile { width: 62px; }
+.energy-wrap { flex: none; display: flex; flex-direction: column; align-items: center;
+  gap: 7px; margin-bottom: 30px; position: relative; z-index: 5; }
 .energy-orb {
-  flex: none; width: 92px; height: 92px; border-radius: 50%; margin-bottom: 52px;
+  flex: none; width: 92px; height: 92px; border-radius: 50%;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: radial-gradient(circle at 35% 28%, #ffe9a8, #f2a81d 55%, #b96f06);
   border: 3px solid #ffe9b0; color: #4a2c02;
@@ -166,7 +214,7 @@ button.potion:hover { transform: translateY(-2px); }
 .energy-orb strong { font-size: 40px; line-height: 0.95; }
 .energy-orb span { font-size: 12px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; }
 .hand { flex: 1; display: flex; justify-content: center; align-items: flex-end; min-width: 0; }
-.hand .card { margin: 0 -5px; }
+.hand .card { margin: 0 -10px; }
 .hand-6 .card, .hand-7 .card, .hand-8 .card { margin: 0 -21px; }
 .hand-9 .card, .hand-10 .card { margin: 0 -34px; }
 .end-turn {
@@ -258,7 +306,42 @@ button.potion:hover { transform: translateY(-2px); }
   background: #ffffff14; border: 1.5px solid #ffffff3a; color: #e8eef7;
 }
 .ghost-btn:hover { background: #ffffff26; }
-.title-keys { margin-top: 16px; color: #7e93af; font-size: 14px; z-index: 2; }
+.title-keys { margin-top: 14px; color: #7e93af; font-size: 14px; z-index: 2; }
+.title-actions-2 { margin-top: 12px; }
+.title-actions-2 .ghost-btn { padding: 10px 18px; font-size: 15px;
+  display: inline-flex; align-items: center; gap: 7px; }
+.title-actions-2 .asc-btn { border-color: #ff9ecf77; color: #ffd7ee; }
+.continue-btn { display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 9px 28px; }
+.continue-btn span { font-size: 12.5px; font-weight: 700; opacity: 0.85; }
+.title-ledger-line { margin-top: 13px; color: #a9bed6; font-size: 14.5px; font-weight: 700; z-index: 2; }
+.ending-ledger { color: #a9bed6; font-size: 15px; font-weight: 700; z-index: 2; }
+
+/* ---------- Keeper's Ledger overlay ---------- */
+.ledger-stats { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 6px; }
+.ledger-stats div { flex: 1 1 100px; text-align: center; padding: 12px 8px;
+  background: #ffffff0d; border: 1.5px solid #ffffff22; border-radius: 14px;
+  display: flex; flex-direction: column; gap: 2px; }
+.ledger-stats strong { font-size: 26px; color: #ffd76a; }
+.ledger-stats span { font-size: 12px; font-weight: 800; letter-spacing: 1.2px;
+  text-transform: uppercase; color: #8fa3bd; }
+.ledger-h { color: #ffe9b0; font-size: 19px; margin: 20px 0 10px; letter-spacing: 0.6px; }
+.ach-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ach { display: flex; gap: 12px; align-items: flex-start; padding: 11px 14px;
+  border-radius: 13px; background: #ffffff08; border: 1.5px solid #ffffff1e; opacity: 0.55; }
+.ach.got { opacity: 1; border-color: #c9962e99; background: #c9962e14; }
+.ach-icon { width: 42px; height: 42px; flex: none; border-radius: 50%; display: grid;
+  place-items: center; color: #ffe9b0; background: #ffffff12; border: 1.5px solid #ffffff2c; }
+.ach.got .ach-icon { background: radial-gradient(circle at 35% 28%, #ffc84d, #b96f06);
+  color: #432a02; border-color: #ffe9b0; }
+.ach strong { font-size: 16px; }
+.ach p { font-size: 13.5px; color: #a9bed6; margin: 2px 0 0; line-height: 1.4; }
+.ledger-relics { display: flex; flex-wrap: wrap; gap: 8px; }
+.ledger-relic.unseen { filter: grayscale(1) brightness(0.55); opacity: 0.6; }
+.card-unknown { width: 126px; height: 178px; border-radius: 15px; flex: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  border: 2.5px dashed #ffffff30; color: #5f748f; font-size: 44px; font-weight: 900; }
+.card-unknown span { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; }
 
 /* ---------- map ---------- */
 .map-stage { padding: 14px 24px; }
@@ -423,6 +506,10 @@ button.potion:hover { transform: translateY(-2px); }
 .floater.hurt { color: #ff8f9e; }
 .floater.blocked { color: #a8d8ff; font-size: 24px; }
 .floater.enrage { color: #ff9ecf; font-size: 27px; letter-spacing: 1.5px; }
+.floater.tide-floater { color: #7ce8ff; font-size: 27px; letter-spacing: 2px;
+  text-shadow: 0 2px 0 #0b3a4d, 0 5px 16px #000; }
+.floater.kindled-floater { color: #ffc84d; font-size: 28px; letter-spacing: 1.5px;
+  text-shadow: 0 2px 0 #6e3d02, 0 5px 18px #f2761d88; }
 .floater.shot-floater { animation: none; opacity: 1; }
 @keyframes floatup {
   0% { opacity: 0; transform: translate(-50%, -30%) scale(0.7); }
@@ -430,7 +517,7 @@ button.potion:hover { transform: translateY(-2px); }
   100% { opacity: 0; transform: translate(-50%, -150%) scale(1); }
 }
 body.shot .enemy-art, body.shot .keeper-art-wrap, body.shot .intent,
-body.shot .map-node.reachable { animation: none; }
+body.shot .map-node.reachable, body.shot .tide-gauge { animation: none; }
 
 @media (max-width: 1100px) {
   .hud-seed, .hud-none { display: none; }

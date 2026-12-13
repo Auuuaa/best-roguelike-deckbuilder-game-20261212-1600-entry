@@ -27,6 +27,12 @@ G.RELICS = {
     text: 'At the start of each combat, apply 3 Burn to a random enemy.' },
   wovenSail: { name: 'Woven Sail', icon: 'sail', hue: 150,
     text: 'Resting heals 60% of max HP instead of 35%.' },
+  moonDial: { name: 'Moon Dial', icon: 'moon', hue: 228,
+    text: 'Combat starts at Tide 3, one step from the Flood.' },
+  ebbCharm: { name: 'Ebb Charm', icon: 'wave', hue: 182,
+    text: 'When the Tide crashes back to 0, gain 8 Block.' },
+  flintHeart: { name: 'Flint Heart', icon: 'chain', hue: 24,
+    text: 'Kindling your lantern (every 3rd card in a turn) also draws 1 card.' },
 };
 
 G.POTIONS = {

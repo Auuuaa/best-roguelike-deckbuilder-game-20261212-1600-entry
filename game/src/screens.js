@@ -11,6 +11,7 @@ G.enterNode = function (node) {
   run.currentNode = node.id;
   run.floor = node.row + 1;
   run.visited.push(node.id);
+  G.ledgerSyncRun(run);
   G.state.overlay = null;
   if (node.type === 'battle' || node.type === 'elite' || node.type === 'boss') {
     G.startCombat(run, node, G.encounterFor(run, node));
@@ -55,6 +56,8 @@ G.openReward = function (node) {
     node, gold, relic, potion,
     cards: G.rollDraft(run.rng, node.row, count),
   };
+  for (const inst of G.state.reward.cards) G.ledgerNoteCard(inst.id);
+  if (relic) G.ledgerNoteRelic(relic);
   G.state.screen = 'reward';
   G.render();
 };
@@ -145,6 +148,39 @@ G.EVENTS = [
       { label: 'Leave the stars sleeping', hint: 'Nothing happens',
         apply() { return 'Some lights are not yours to carry.'; } },
     ] },
+  { id: 'tidebell', title: 'The Tide Bell', art: 'moon', hue: 222,
+    text: 'A bell hangs in a flooded arch, ringing as the water rises and falls. Its rope is braided from drowned flags. The inscription reads: "Strike me at the Flood, or wait for the Ebb."',
+    choices: [
+      { label: 'Ring it at the Flood', hint: 'Gain Undertow+ (Tidebound), take 6 damage',
+        apply(run) { run.hp = Math.max(1, run.hp - 6);
+          run.deck.push({ id: 'undertow', up: true });
+          return 'The bell booms and the sea answers. Undertow+ joins your deck. -6 HP.'; } },
+      { label: 'Wait for the Ebb', hint: 'Heal 12 HP, gain Moonpull',
+        apply(run) { G.healRun(run, 12); run.deck.push({ id: 'moonpull', up: false });
+          return 'In the quiet water you mend and learn the Moonpull. +12 HP.'; } },
+      { label: 'Muffle the clapper', hint: 'Gain 55 gold',
+        apply(run) { G.gainGold(run, 55);
+          return 'Silence, then coins in the silt where the sound used to be. +55 gold.'; } },
+    ] },
+  { id: 'ledger', title: 'Ledger of the Keepers', art: 'chart', hue: 260,
+    text: 'A dry book on a dry shelf, impossibly. Every Keeper before you signed a page: their seed, their floor, how the light went out — or did not.',
+    choices: [
+      { label: 'Study their mistakes', hint: 'Upgrade a random card, remove a random starter',
+        apply(run) { const pool = run.deck.filter((c) => !c.up);
+          let note = 'The margins are full of warnings.';
+          if (pool.length) { const c = run.rng.pick(pool); c.up = true;
+            note = 'One warning stands out: ' + G.cardName(c) + ' upgraded.'; }
+          const starterIdx = run.deck.findIndex((c) => G.CARDS[c.id].rarity === 'starter');
+          if (starterIdx >= 0 && run.deck.length > 6) {
+            const gone = G.cardName(run.deck[starterIdx]);
+            run.deck.splice(starterIdx, 1);
+            note += ' You tear out your own first page (' + gone + ' removed).';
+          }
+          return note; } },
+      { label: 'Sign your name', hint: 'Gain 5 max HP',
+        apply(run) { run.maxHp += 5; G.healRun(run, 5);
+          return 'The ink is warm. Whatever happens below, you were here. +5 max HP.'; } },
+    ] },
 ];
 G.rollEvent = function (run) {
   return { def: run.rng.pick(G.EVENTS), result: null };
@@ -152,24 +188,50 @@ G.rollEvent = function (run) {
 
 /* ---------- title ---------- */
 G.screens.title = function () {
-  const samples = [{ id: 'searingBrand', up: false }, { id: 'mirrorAegis', up: true },
-    { id: 'starfallVolley', up: false }];
+  const samples = [{ id: 'undertow', up: false }, { id: 'mirrorAegis', up: true },
+    { id: 'drownedStar', up: false }];
+  const asc = G.state.pendingAscension || 0;
+  const save = G.peekSave();
+  const led = G.ledger;
+  const continueBtn = save
+    ? '<button type="button" class="big-btn continue-btn" data-action="continue-run">' +
+      'Continue Descent<span>floor ' + Math.min(save.floor + (save.currentNode ? 0 : 1), 13) +
+      ' · ' + save.hp + '/' + save.maxHp + ' HP · seed ' + G.esc(save.seed) +
+      ((save.ascension || 0) > 0 ? ' · A' + save.ascension : '') + '</span></button>'
+    : '';
   return '<main class="stage title-stage"><div class="stars"></div><div class="beam"></div>' +
     '<div class="title-keeper">' + G.keeperArt() + '</div>' +
     '<div class="title-boss">' + G.enemyArt('leviathan', 255, true) + '</div>' +
     '<h1 class="game-title">LANTERN<span>FALL</span></h1>' +
     '<p class="game-subtitle">Deck of the Drowned Stars — a roguelike deckbuilder</p>' +
     '<p class="title-blurb">You are the last Keeper of the astral lighthouse. Descend the Sunken Stair, ' +
-    'build a deck of ember, tide and starlight, read every creature\u2019s intent, and relight the sky ' +
-    'before the Mother of Gloom snuffs your lantern.</p>' +
+    'ride the Tide from Ebb to Flood, kindle your lantern with three-card chains, read every ' +
+    'creature\u2019s intent, and relight the sky before the Mother of Gloom snuffs your light.</p>' +
     '<div class="title-cards">' + samples.map((c) => G.cardHtml(c, { small: true })).join('') + '</div>' +
     '<div class="title-actions">' +
       '<label class="seed-label">Seed <input id="seed-input" type="text" maxlength="24" ' +
         'value="' + G.esc(G.state.pendingSeed || '') + '" placeholder="random"></label>' +
       '<button type="button" class="big-btn" data-action="start-run">Begin the Descent</button>' +
+      continueBtn +
+    '</div>' +
+    '<div class="title-actions title-actions-2">' +
+      '<button type="button" class="ghost-btn" data-action="daily-run" ' +
+        'data-tip="One shared seed for every Keeper today: ' + G.esc(G.dailySeed()) + '">' +
+        G.icon('moon', 17) + ' Daily Descent</button>' +
+      '<button type="button" class="ghost-btn asc-btn" data-action="cycle-ascension" ' +
+        'data-tip="' + G.esc(G.ASCENSIONS[asc].text) + ' Click to change tier.">' +
+        G.icon('up', 17) + ' Ascension ' + asc + ' — ' + G.esc(G.ASCENSIONS[asc].name) + '</button>' +
+      '<button type="button" class="ghost-btn" data-action="ledger">' +
+        G.icon('chart', 17) + ' Keeper\u2019s Ledger</button>' +
       '<button type="button" class="ghost-btn" data-action="help">How to play</button>' +
     '</div>' +
-    '<p class="title-keys">Click cards or press 1–9 · E ends turn · click a creature to target it · H help · M mute</p>' +
+    (led.runs > 0
+      ? '<p class="title-ledger-line">' + led.runs + ' descent' + (led.runs > 1 ? 's' : '') +
+        ' · ' + led.wins + ' sky-relighting' + (led.wins === 1 ? '' : 's') +
+        ' · best floor ' + led.bestFloor + ' · best score ' + led.bestScore +
+        (led.ascCleared >= 0 ? ' · Ascension ' + led.ascCleared + ' cleared' : '') + '</p>'
+      : '') +
+    '<p class="title-keys">Click cards or press 1–9 · Tab cycles target · E ends turn · H help · M mute</p>' +
     '</main>';
 };
 
@@ -340,8 +402,10 @@ G.endingHtml = function (won) {
     ['Cards played', run.cardsPlayed],
     ['Gold earned', run.goldEarned],
     ['Time', mins + ' min'],
+    ['Ascension', (run.ascension || 0) + ' — ' + G.ASCENSIONS[run.ascension || 0].name],
     ['Seed', run.seed],
   ].map((s) => '<div class="stat-row"><span>' + s[0] + '</span><strong>' + G.esc(String(s[1])) + '</strong></div>').join('');
+  const led = G.ledger;
   return G.hudHtml() +
     '<main class="stage panel-stage ending-stage"><div class="stars"></div>' +
     (won ? '<div class="ending-art">' + G.keeperArt() + '</div>'
@@ -353,6 +417,10 @@ G.endingHtml = function (won) {
       : 'The Gloom closes over the stair. But a Keeper\u2019s deck is never truly lost — shuffle, and descend again.') + '</p>' +
     '<div class="score-big">Score ' + G.runScore(run) + '</div>' +
     '<div class="stats-grid">' + stats + '</div>' +
+    '<p class="ending-ledger">Keeper\u2019s Ledger: ' + led.runs + ' descents · ' + led.wins +
+      ' wins · best score ' + led.bestScore + ' · ' +
+      Object.keys(led.achievements).length + '/' + G.ACHIEVEMENTS.length + ' achievements · ' +
+      Object.keys(led.seenCards).length + '/' + Object.keys(G.CARDS).length + ' cards seen</p>' +
     '<div class="title-actions">' +
       '<button type="button" class="big-btn" data-action="start-run">New Descent</button>' +
       '<button type="button" class="ghost-btn" data-action="retry-seed">Retry seed ' + G.esc(run.seed) + '</button>' +
@@ -375,10 +443,57 @@ G.overlayHtml = function () {
       'Block absorbs damage; Burn ticks each enemy turn; Vulnerable takes +50% damage; Weak deals -25%.</p>' +
       '<p><strong>Build.</strong> After each victory, draft 1 of 3 cards (or skip). Forge a plan: stack ' +
       '<em>Burn</em> and fan it, hide behind a <em>Barricade</em> of Block, ride the <em>Current</em> of card draw, ' +
-      'or gain <em>Strength</em> and cash it in with multi-hit volleys. Elites and treasure grant relics; ' +
-      'shops sell cards and burn your mistakes away; rests heal or upgrade.</p>' +
-      '<p><strong>Keys.</strong> 1–9 play a card, E / Space ends the turn, click a creature to target it, ' +
-      'H help, M mute, Esc closes panels.</p>';
+      'gain <em>Strength</em> for multi-hit volleys, or go <em>Tidebound</em> and time your biggest cards ' +
+      'to the Flood. Elites and treasure grant relics; shops sell cards and burn your mistakes away; ' +
+      'rests heal or upgrade.</p>' +
+      '<p><strong>The Tide.</strong> The gauge at the top of the fight runs 0–5, rises by 1 at the start of ' +
+      'your turn, and crashes from 5 back to 0. At <em>Flood</em> (4–5) your Attacks deal +2 per hit; at ' +
+      '<em>Ebb</em> (0–1) Block from cards is +3. Tidebound cards scale with the gauge, Ebb cards spend it — ' +
+      'and the Drowned Admiral will try to drain it before your Flood arrives.</p>' +
+      '<p><strong>Kindled.</strong> Every 3rd card you play in a turn kindles the lantern: +1 Energy on the ' +
+      'spot. Cheap cards and draw effects turn one good turn into a chain.</p>' +
+      '<p><strong>Between descents.</strong> Your run autosaves on the map — close the tab and Continue later. ' +
+      'The Keeper\u2019s Ledger keeps lifetime stats, achievements and your card collection; the Daily Descent ' +
+      'deals one shared seed per day; Ascension tiers make the sea meaner for a bigger score.</p>' +
+      '<p><strong>Keys.</strong> 1–9 play a card, Tab cycles your target, E / Space ends the turn, ' +
+      'click a creature to target it, H help, M mute, Esc closes panels.</p>';
+  } else if (kind === 'ledger') {
+    const led = G.ledger;
+    const cardIds = Object.keys(G.CARDS);
+    const relicIds = Object.keys(G.RELICS);
+    const achHtml = G.ACHIEVEMENTS.map((a) => {
+      const got = !!led.achievements[a.id];
+      return '<div class="ach' + (got ? ' got' : '') + '">' +
+        '<span class="ach-icon">' + G.icon(a.icon, 22) + '</span>' +
+        '<div><strong>' + G.esc(got ? a.name : '???') + '</strong>' +
+        '<p>' + G.esc(a.text) + '</p></div></div>';
+    }).join('');
+    const collection = cardIds.map((id) => led.seenCards[id]
+      ? G.cardHtml({ id, up: false }, { small: true })
+      : '<div class="card-unknown">?<span>unseen</span></div>').join('');
+    const relicRow = relicIds.map((id) => {
+      const r = G.RELICS[id];
+      const got = !!led.seenRelics[id];
+      return '<span class="relic ledger-relic' + (got ? '' : ' unseen') + '" style="--hue:' + r.hue +
+        '" data-tip="' + G.esc(got ? r.name + ' — ' + r.text : 'An undiscovered relic.') + '">' +
+        G.icon(r.icon, 19) + '</span>';
+    }).join('');
+    inner = '<h2>The Keeper\u2019s Ledger</h2>' +
+      '<div class="ledger-stats">' +
+        '<div><strong>' + led.runs + '</strong><span>descents</span></div>' +
+        '<div><strong>' + led.wins + '</strong><span>skies relit</span></div>' +
+        '<div><strong>' + led.bestFloor + '</strong><span>best floor</span></div>' +
+        '<div><strong>' + led.bestScore + '</strong><span>best score</span></div>' +
+        '<div><strong>' + led.elites + '</strong><span>elites dissolved</span></div>' +
+        '<div><strong>' + led.kindled + '</strong><span>times kindled</span></div>' +
+        '<div><strong>' + (led.ascCleared >= 0 ? 'A' + led.ascCleared : '—') + '</strong><span>ascension cleared</span></div>' +
+      '</div>' +
+      '<h3 class="ledger-h">Achievements (' + Object.keys(led.achievements).length + '/' +
+        G.ACHIEVEMENTS.length + ')</h3><div class="ach-grid">' + achHtml + '</div>' +
+      '<h3 class="ledger-h">Relics discovered (' + Object.keys(led.seenRelics).length + '/' +
+        relicIds.length + ')</h3><div class="ledger-relics">' + relicRow + '</div>' +
+      '<h3 class="ledger-h">Card collection (' + Object.keys(led.seenCards).length + '/' +
+        cardIds.length + ')</h3><div class="deck-grid">' + collection + '</div>';
   } else if (kind === 'deck') {
     const sorted = run.deck.slice().sort((a, b) =>
       G.cardDef(a).type.localeCompare(G.cardDef(b).type) || a.id.localeCompare(b.id));
